@@ -105,7 +105,8 @@ export class AlbumList extends LitElement {
     .album-list {
       display: flex;
       flex-direction: row;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      overflow-x: scroll;
       gap: 1em;
 
       > md-elevated-card {

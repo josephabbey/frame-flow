@@ -1,4 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
+
 import { FLOW_CLIENT } from ".";
 
 export class ConnectionController implements ReactiveController {

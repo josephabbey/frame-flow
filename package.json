@@ -5,12 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "bun --hot api/server.ts",
-    "build": "bun build ./index.html ./pair.html --outdir=dist --env=inline",
+    "build": "bun build ./index.html ./pair.html --outdir=dist --env=inline && mkdir -p dist/icons && cp public/manifest.webmanifest public/service-worker.js dist/ && cp public/icons/* dist/icons/",
     "vercel-build": "bun run build",
     "lint": "bunx eslint src api",
     "format": "bun fmt .",
     "format:check": "bun fmt --check .",
-    "typecheck": "bunx tsc --noEmit"
+    "typecheck": "bunx tsc --noEmit -p src/tsconfig.json && bunx tsc --noEmit -p api/tsconfig.json"
   },
   "dependencies": {
     "@fontsource/roboto": "^5.3.0",
@@ -21,12 +21,11 @@
     "lit": "^3.3.1"
   },
   "devDependencies": {
-    "@types/node": "^24.10.0",
     "@types/web-bluetooth": "^0.0.22",
     "bun-types": "^1.4.4",
     "eslint": "^9.39.0",
     "ts-lit-plugin": "^2.0.2",
-    "typescript": "^5.9.3",
+    "typescript": "^7.0.2",
     "typescript-eslint": "^8.46.2"
   }
 }

@@ -1,7 +1,7 @@
 import type { ServerWebSocket } from "bun";
 import { createHash } from "crypto";
+
 import homepage from "../index.html";
-import pairpage from "../pair.html";
 
 function requiredEnv(name: string): string {
   const value = Bun.env[name];
@@ -55,6 +55,20 @@ async function licenseResponse(): Promise<Response> {
   return new Response(
     await Bun.file(new URL("../LICENSE", import.meta.url)).text(),
   );
+}
+
+function publicAssetResponse(
+  file: string,
+  contentType: string,
+  cacheControl = "public, max-age=86400",
+): () => Response {
+  return () =>
+    new Response(Bun.file(new URL(file, import.meta.url)), {
+      headers: {
+        "Content-Type": contentType,
+        "Cache-Control": cacheControl,
+      },
+    });
 }
 
 async function executeWebRequest(
@@ -119,8 +133,29 @@ const server = Bun.serve({
   port: Number(process.env.PORT || 3000),
   routes: {
     "/": homepage,
-    "/pair": pairpage,
+    "/pair": homepage,
     "/LICENSE": licenseResponse,
+    "/manifest.webmanifest": publicAssetResponse(
+      "../public/manifest.webmanifest",
+      "application/manifest+json; charset=utf-8",
+    ),
+    "/service-worker.js": publicAssetResponse(
+      "../public/service-worker.js",
+      "text/javascript; charset=utf-8",
+      "no-cache",
+    ),
+    "/icons/frame.svg": publicAssetResponse(
+      "../public/icons/frame.svg",
+      "image/svg+xml",
+    ),
+    "/icons/frame-192.png": publicAssetResponse(
+      "../public/icons/frame-192.png",
+      "image/png",
+    ),
+    "/icons/frame-512.png": publicAssetResponse(
+      "../public/icons/frame-512.png",
+      "image/png",
+    ),
   },
   async fetch(request, server) {
     const url = new URL(request.url);

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.0.0/schema.json",
+  "assist": {
+    "enabled": true,
+    "actions": {
+      "source": {
+        "organizeImports": {
+          "level": "on",
+          "options": {
+            "sortBareImports": true,
+            "groups": [
+              { "kind": "!bare", "source": ":PACKAGE_WITH_PROTOCOL:" },
+              { "kind": "!bare", "source": ":PACKAGE:" },
+              ":BLANK_LINE:",
+              { "kind": "!bare", "source": "@/**" },
+              { "kind": "!bare", "source": ":ALIAS:" },
+              ":BLANK_LINE:",
+              {
+                "kind": "!bare",
+                "source": [":PATH:", "!:STYLE:"]
+              },
+              ":BLANK_LINE:",
+              { "kind": "bare", "source": ":PACKAGE_WITH_PROTOCOL:" },
+              { "kind": "bare", "source": ":PACKAGE:" },
+              ":BLANK_LINE:",
+              { "kind": "bare", "source": "@/**" },
+              { "kind": "bare", "source": ":ALIAS:" },
+              ":BLANK_LINE:",
+              {
+                "kind": "bare",
+                "source": [":PATH:", "!:STYLE:"]
+              },
+              ":BLANK_LINE:",
+              ":STYLE:"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

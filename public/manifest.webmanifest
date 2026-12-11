@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Frame Flow",
+  "short_name": "Frame Flow",
+  "description": "Set up and manage your Frame photo display.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f2fa",
+  "theme_color": "#f7f2fa",
+  "icons": [
+    { "src": "/icons/frame-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/frame-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/frame.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

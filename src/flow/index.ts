@@ -1,9 +1,9 @@
+import { Store } from "@/store";
+
 import { AsyncEvent } from "../utils";
 
 const params = new URLSearchParams(location.search);
-const key = params.get("key");
-if (!key) throw new Error("Missing flow key");
-export const FLOW_KEY = key;
+export let FLOW_KEY = params.get("key");
 
 let reqId = 0;
 
@@ -27,8 +27,11 @@ interface OutstandingRequest {
   timeout: ReturnType<typeof setTimeout>;
 }
 
+const keys = new Store<string[]>("keys", []);
+
 class FlowClient {
   private _connection: WebSocket | null = null;
+  private _connectionKey = "";
   flowConnected = new AsyncEvent();
   deviceConnected = new AsyncEvent();
 
@@ -41,21 +44,33 @@ class FlowClient {
   private _reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   private _reconnectAttempts = 0;
 
-  websocketUrl(): string {
-    const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-    return `${scheme}//${location.host}/api/socket?role=phone&key=${encodeURIComponent(FLOW_KEY)}`;
+  websocketUrl(): URL {
+    if (!FLOW_KEY) throw new Error("Missing flow key");
+    const url = new URL("/api/socket", window.location.href);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    url.searchParams.set("role", "phone");
+    url.searchParams.set("key", FLOW_KEY);
+    return url;
   }
 
   connect(): void {
-    if (this._connection && this._connection.readyState < WebSocket.CLOSING)
+    if (!FLOW_KEY) return;
+    if (
+      this._connection &&
+      this._connectionKey === FLOW_KEY &&
+      this._connection.readyState < WebSocket.CLOSING
+    )
       return;
     // Close any old socket explicitly; its close event must not trigger
     // a reconnect because we are about to open a replacement.
     const old = this._connection;
     if (old) old.close();
+    this.deviceConnected.clear();
+    this.flowConnected.clear();
     this._connection = null;
     const socket = new WebSocket(this.websocketUrl());
     this._connection = socket;
+    this._connectionKey = FLOW_KEY;
     socket.addEventListener("message", (event) => this._handleMessage(event));
     socket.addEventListener("open", () => {
       this.flowConnected.set();
@@ -184,27 +199,24 @@ class FlowClient {
       console.log("Device Connected");
       this.deviceConnected.set();
       this.sendMessage("phone_already_connected");
+      if (FLOW_KEY && !(FLOW_KEY in keys.value)) {
+        keys.value = [...new Set([...keys.value, FLOW_KEY])];
+      }
       return;
     }
 
     if (msgType === "device_already_connected") {
       console.log("Device Connected");
       this.deviceConnected.set();
+      if (FLOW_KEY && !(FLOW_KEY in keys.value)) {
+        keys.value = [...new Set([...keys.value, FLOW_KEY])];
+      }
       return;
     }
 
     if (msgType === "device_disconnected") {
       console.log("Device Disconnected");
       this.deviceConnected.clear();
-      return;
-    }
-
-    // keep special handling for google auth url
-    if (msgType === "google.account.authorization_url") {
-      if (typeof message.url === "string") {
-        console.log(message.url.replace("__KEY", FLOW_KEY));
-        window.location.replace(message.url.replace("__KEY", FLOW_KEY));
-      }
       return;
     }
 
@@ -222,6 +234,13 @@ class FlowClient {
 
 export const FLOW_CLIENT = new FlowClient();
 window.FLOW_CLIENT = FLOW_CLIENT;
+FLOW_CLIENT.connect();
+
+export function changeFlowKey(key: string): void {
+  if (!key) return;
+  FLOW_KEY = key;
+  FLOW_CLIENT.connect();
+}
 
 declare global {
   interface Window {
