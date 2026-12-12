@@ -13,6 +13,8 @@ const GOOGLE_CLIENT_ID = requiredEnv("GOOGLE_CLIENT_ID");
 const GOOGLE_CLIENT_SECRET = requiredEnv("GOOGLE_CLIENT_SECRET");
 const GOOGLE_REDIRECT_URI = requiredEnv("GOOGLE_REDIRECT_URI");
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 3 * 60 * 1000;
+
 type SocketData = { hash: string; role: "device" | "phone" };
 
 const devices = new Map<string, ServerWebSocket<SocketData>>();
@@ -25,6 +27,7 @@ interface WebRequestMessage {
   data: unknown;
   req_id: unknown;
   headers?: Record<string, string>;
+  timeout?: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -36,7 +39,9 @@ function isWebRequestMessage(value: unknown): value is WebRequestMessage {
   if (
     typeof value.method !== "string" ||
     typeof value.url !== "string" ||
-    !("req_id" in value)
+    !("req_id" in value) ||
+    value.req_id === undefined ||
+    value.req_id === null
   )
     return false;
   if (value.headers !== undefined) {
@@ -48,7 +53,28 @@ function isWebRequestMessage(value: unknown): value is WebRequestMessage {
     )
       return false;
   }
+  if (
+    value.timeout !== undefined &&
+    (typeof value.timeout !== "number" ||
+      !Number.isFinite(value.timeout) ||
+      value.timeout <= 0)
+  )
+    return false;
   return true;
+}
+
+function safeSend(
+  socket: ServerWebSocket<SocketData> | undefined,
+  payload: unknown,
+): boolean {
+  if (!socket) return false;
+  try {
+    socket.send(JSON.stringify(payload));
+    return true;
+  } catch (error) {
+    console.warn("Failed to send WebSocket message", error);
+    return false;
+  }
 }
 
 async function licenseResponse(): Promise<Response> {
@@ -95,11 +121,12 @@ async function executeWebRequest(
     }
 
     console.log(`Request: ${message.method} ${requestUrl}`);
+    const timeoutMs = message.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS;
     const response = await fetch(requestUrl, {
       method: message.method,
       body,
       headers: message.headers,
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
     let data: unknown;
@@ -110,22 +137,18 @@ async function executeWebRequest(
       data = await response.text();
     }
 
-    socket.send(
-      JSON.stringify({
-        status: response.status,
-        data,
-        res_req_id: message.req_id,
-      }),
-    );
+    safeSend(socket, {
+      status: response.status,
+      data,
+      res_req_id: message.req_id,
+    });
   } catch (error) {
     const reason = error instanceof Error ? error.message : "Request failed";
-    socket.send(
-      JSON.stringify({
-        status: 0,
-        error: reason,
-        res_req_id: message.req_id,
-      }),
-    );
+    safeSend(socket, {
+      status: 0,
+      error: reason,
+      res_req_id: message.req_id,
+    });
   }
 }
 
@@ -242,8 +265,7 @@ const server = Bun.serve({
       if (socket.data.role === "device") {
         // Handle specific cases
         if (
-          typeof message === "object" &&
-          message !== null &&
+          isRecord(message) &&
           "type" in message &&
           typeof message.type === "string"
         ) {
@@ -253,16 +275,45 @@ const server = Bun.serve({
                 void executeWebRequest(socket, message);
               } else {
                 console.warn("Invalid web.request_json message", message);
+                if (message.req_id !== undefined && message.req_id !== null) {
+                  safeSend(socket, {
+                    status: 0,
+                    error: "Invalid web.request_json message",
+                    res_req_id: message.req_id,
+                  });
+                }
               }
               return; // don't relay
           }
         }
 
         const phone = phones.get(socket.data.hash);
-        if (phone) phone.send(JSON.stringify(message));
+        if (!safeSend(phone, message)) {
+          if (
+            isRecord(message) &&
+            message.req_id !== undefined &&
+            message.req_id !== null
+          ) {
+            safeSend(socket, {
+              res_req_id: message.req_id,
+              error: "Phone is not connected",
+            });
+          }
+        }
       } else if (socket.data.role === "phone") {
         const device = devices.get(socket.data.hash);
-        if (device) device.send(JSON.stringify(message));
+        if (!safeSend(device, message)) {
+          if (
+            isRecord(message) &&
+            message.req_id !== undefined &&
+            message.req_id !== null
+          ) {
+            safeSend(socket, {
+              res_req_id: message.req_id,
+              error: "Device is not connected",
+            });
+          }
+        }
       }
     },
     close(socket) {

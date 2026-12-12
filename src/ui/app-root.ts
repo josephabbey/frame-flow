@@ -1,9 +1,9 @@
 import { styles as typescaleStyles } from "@material/web/typography/md-typescale-styles.js";
 import { css, html, LitElement } from "lit";
-import { customElement } from "lit/decorators.js";
+import { customElement, state } from "lit/decorators.js";
 
-import { FLOW_CLIENT } from "@/flow";
 import { ConnectionController } from "@/flow/connection-controller";
+import { openPhotoPicker } from "@/google/picker";
 import { back, navigate, Route } from "@/navigation";
 import { NavigationController } from "@/navigation/navigation-controller";
 import { StoreController } from "@/store/store-controller";
@@ -26,6 +26,8 @@ export class AppRoot extends LitElement {
   private connection = new ConnectionController(this);
   private navigation = new NavigationController(this);
   private keys = new StoreController<string[]>(this, "keys", []);
+  @state() private _pickerError = "";
+  @state() private _creatingAlbum = false;
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -33,6 +35,21 @@ export class AppRoot extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+  }
+
+  private async _createAlbum(): Promise<void> {
+    if (this._creatingAlbum) return;
+    this._creatingAlbum = true;
+    this._pickerError = "";
+    try {
+      await openPhotoPicker();
+    } catch (error) {
+      console.error("Failed to create album", error);
+      this._pickerError =
+        error instanceof Error ? error.message : "Failed to open photo picker";
+    } finally {
+      this._creatingAlbum = false;
+    }
   }
 
   protected render() {
@@ -56,11 +73,19 @@ export class AppRoot extends LitElement {
                     ? html` <div class="actions">
                           <google-auth-button></google-auth-button>
                           <md-filled-button
-                            @click=${() => FLOW_CLIENT.sendMessage("google.picker.select", {})}
+                            ?disabled=${this._creatingAlbum}
+                            @click=${this._createAlbum}
                             ><md-icon slot="icon">new_window</md-icon>New
                             album</md-filled-button
                           >
                         </div>
+                        ${
+                          this._pickerError
+                            ? html`<p class="error" role="status">
+                                ${this._pickerError}
+                              </p>`
+                            : ""
+                        }
                         <h2>Albums</h2>
                         <album-list></album-list>
                         <md-divider></md-divider>
@@ -322,7 +347,13 @@ export class AppRoot extends LitElement {
       .actions {
         display: flex;
         flex-wrap: wrap;
+        align-items: flex-start;
         gap: 12px;
+      }
+      .error {
+        color: var(--md-sys-color-error, #ba1a1a);
+        margin: 12px 0 0;
+        font-size: 14px;
       }
       .empty-card {
         text-align: center;

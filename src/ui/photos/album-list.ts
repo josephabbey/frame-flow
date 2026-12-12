@@ -1,9 +1,10 @@
 import { Task } from "@lit/task";
 import { css, html, LitElement } from "lit";
-import { customElement } from "lit/decorators.js";
+import { customElement, state } from "lit/decorators.js";
 import { map } from "lit/directives/map.js";
 
 import { FLOW_CLIENT } from "../../flow";
+import { openPhotoPicker } from "../../google/picker";
 
 import "@material/web/labs/card/elevated-card";
 import "@material/web/progress/linear-progress";
@@ -16,10 +17,6 @@ export interface Album {
 
 interface ListAlbumsResponse {
   albums: Album[];
-}
-
-interface PickerSelectResponse {
-  pickerUri: string;
 }
 
 function isAlbum(value: unknown): value is Album {
@@ -38,13 +35,10 @@ function isListAlbumsResponse(value: unknown): value is ListAlbumsResponse {
   return Array.isArray(response.albums) && response.albums.every(isAlbum);
 }
 
-function isPickerSelectResponse(value: unknown): value is PickerSelectResponse {
-  if (typeof value !== "object" || value === null) return false;
-  return typeof (value as Record<string, unknown>).pickerUri === "string";
-}
-
 @customElement("album-list")
 export class AlbumList extends LitElement {
+  @state() private _error = "";
+
   private _albums = new Task(this, {
     task: async () => {
       await FLOW_CLIENT.deviceConnected.wait();
@@ -60,48 +54,55 @@ export class AlbumList extends LitElement {
   });
 
   async addToAlbum(albumId: string) {
-    const response = await FLOW_CLIENT.sendMessageRequest(
-      "google.picker.select",
-      {
-        albumId,
-      },
-    );
-    if (!isPickerSelectResponse(response)) {
-      throw new Error("Invalid picker response");
+    this._error = "";
+    try {
+      await openPhotoPicker(albumId);
+    } catch (error) {
+      console.error("Failed to open photo picker", error);
+      this._error =
+        error instanceof Error ? error.message : "Failed to open photo picker";
     }
-    const { pickerUri } = response;
-
-    window.open(`${pickerUri}/autoclose`);
   }
 
   render() {
-    return this._albums.render({
-      pending: () =>
-        html`<md-linear-progress indeterminate></md-linear-progress>`,
-      complete: (albums) => html`
-        <div class="album-list">
-          ${map(
-            albums,
-            ({ id, title, cover_photo_url }) =>
-              html`<md-elevated-card
-                role="button"
-                @click=${() => this.addToAlbum(id)}
-              >
-                <div
-                  data-img="${cover_photo_url}"
-                  style="background-image: url('${cover_photo_url}');"
+    return html`
+      ${this._albums.render({
+        pending: () =>
+          html`<md-linear-progress indeterminate></md-linear-progress>`,
+        complete: (albums) => html`
+          <div class="album-list">
+            ${map(
+              albums,
+              ({ id, title, cover_photo_url }) =>
+                html`<md-elevated-card
+                  role="button"
+                  @click=${() => this.addToAlbum(id)}
                 >
-                  ${title}
-                </div>
-              </md-elevated-card>`,
-          )}
-        </div>
-      `,
-      error: (e) => html`<p>Error: ${e}</p>`,
-    });
+                  <div
+                    data-img="${cover_photo_url}"
+                    style="background-image: url('${cover_photo_url}');"
+                  >
+                    ${title}
+                  </div>
+                </md-elevated-card>`,
+            )}
+          </div>
+        `,
+        error: (e) =>
+          html`<p class="error" role="status">
+            Error: ${e instanceof Error ? e.message : String(e)}
+          </p>`,
+      })}
+      ${this._error ? html`<p class="error" role="status">${this._error}</p>` : ""}
+    `;
   }
 
   static styles = css`
+    .error {
+      color: var(--md-sys-color-error, #ba1a1a);
+      margin: 8px 0 0;
+      font-size: 14px;
+    }
     .album-list {
       display: flex;
       flex-direction: row;

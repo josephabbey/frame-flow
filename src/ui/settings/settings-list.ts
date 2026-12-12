@@ -1,6 +1,6 @@
 import { Task } from "@lit/task";
 import { css, html, LitElement } from "lit";
-import { customElement } from "lit/decorators.js";
+import { customElement, state } from "lit/decorators.js";
 import { map } from "lit/directives/map.js";
 
 import { FLOW_CLIENT } from "../../flow";
@@ -55,6 +55,8 @@ function isListComponentsResponse(
 
 @customElement("settings-list")
 export class SettingsList extends LitElement {
+  @state() private _error = "";
+
   private _components = new Task(this, {
     task: async () => {
       await FLOW_CLIENT.deviceConnected.wait();
@@ -69,45 +71,89 @@ export class SettingsList extends LitElement {
     args: () => [],
   });
 
+  private async _updateSetting(
+    component: string,
+    key: string,
+    type: string,
+    nextValue: string,
+  ) {
+    this._error = "";
+    let value: string | number = nextValue;
+    if (type === "int" || type === "float") {
+      const parsed =
+        type === "int"
+          ? Number.parseInt(nextValue, 10)
+          : Number.parseFloat(nextValue);
+      if (
+        nextValue.trim() === "" ||
+        !Number.isFinite(parsed) ||
+        (type === "int" && !Number.isInteger(Number(nextValue)))
+      ) {
+        this._error = `Invalid ${type} value for ${key}`;
+        return;
+      }
+      value = parsed;
+    }
+    try {
+      await FLOW_CLIENT.sendMessageRequest("settings.set", {
+        component,
+        key,
+        value,
+      });
+    } catch (error) {
+      console.error("Failed to update setting", error);
+      this._error =
+        error instanceof Error ? error.message : "Failed to update setting";
+    }
+  }
+
   render() {
-    return this._components.render({
-      pending: () =>
-        html`<md-linear-progress indeterminate></md-linear-progress>`,
-      complete: (components) =>
-        html`${map(
-          Object.entries(components),
-          ([component_key, component]) =>
-            html`<h3>${component.name}</h3>
-              ${map(
-                Object.entries(component.details),
-                ([key, { name, value, type }]) =>
-                  html`<md-outlined-text-field
-                    label="${name}"
-                    value="${String(value)}"
-                    type="${type === "int" || type === "float" ? "number" : "text"}"
-                    @change=${(e: InputEvent) => {
-                      const input = e.target as HTMLInputElement | null;
-                      const nextValue = input?.value ?? "";
-                      FLOW_CLIENT.sendMessageRequest("settings.set", {
-                        component: component_key,
-                        key: key,
-                        value:
-                          type === "int" || type === "float"
-                            ? parseFloat(nextValue)
-                            : nextValue,
-                      });
-                    }}
-                  ></md-outlined-text-field>`,
-              )}`,
-        )}`,
-      error: (e) => html`<p>Error: ${e}</p>`,
-    });
+    return html`
+      ${this._error ? html`<p class="error" role="status">${this._error}</p>` : ""}
+      ${this._components.render({
+        pending: () =>
+          html`<md-linear-progress indeterminate></md-linear-progress>`,
+        complete: (components) =>
+          html`${map(
+            Object.entries(components),
+            ([component_key, component]) =>
+              html`<h3>${component.name}</h3>
+                ${map(
+                  Object.entries(component.details),
+                  ([key, { name, value, type }]) =>
+                    html`<md-outlined-text-field
+                      label="${name}"
+                      value="${String(value)}"
+                      type="${type === "int" || type === "float" ? "number" : "text"}"
+                      @change=${(e: InputEvent) => {
+                        const input = e.target as HTMLInputElement | null;
+                        void this._updateSetting(
+                          component_key,
+                          key,
+                          type,
+                          input?.value ?? "",
+                        );
+                      }}
+                    ></md-outlined-text-field>`,
+                )}`,
+          )}`,
+        error: (e) =>
+          html`<p class="error" role="status">
+            Error: ${e instanceof Error ? e.message : String(e)}
+          </p>`,
+      })}
+    `;
   }
 
   static styles = css`
     md-outlined-text-field {
       width: 100%;
       margin-bottom: 1em;
+    }
+    .error {
+      color: var(--md-sys-color-error, #ba1a1a);
+      margin: 0 0 12px;
+      font-size: 14px;
     }
   `;
 }
