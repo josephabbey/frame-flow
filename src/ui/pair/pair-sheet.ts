@@ -17,6 +17,8 @@ import "@material/web/button/filled-button.js";
 import "@material/web/button/outlined-button.js";
 import "@material/web/icon/icon.js";
 import "@material/web/progress/linear-progress.js";
+import "@material/web/select/outlined-select.js";
+import "@material/web/select/select-option.js";
 import "@material/web/textfield/outlined-text-field.js";
 
 type PairingPhase =
@@ -270,32 +272,23 @@ export class PairSheet extends LitElement {
                 <p class="description">
                   Select a network and enter its password.
                 </p>
-                ${
-                  this.wifiNetworks.length
-                    ? html`<div class="networks">
-                        ${this.wifiNetworks.map(
-                          (network) =>
-                            html` <md-outlined-button
-                              class=${this.ssid === network.ssid ? "selected" : ""}
-                              @click=${() => (this.ssid = network.ssid)}
-                            >
-                              <md-icon slot="icon"
-                                >${network.rssi > -65 ? "wifi" : "wifi_2_bar"}</md-icon
-                              >${network.ssid}
-                            </md-outlined-button>`,
-                        )}
-                        <md-outlined-button @click=${this.refreshNetworks}
-                          ><md-icon slot="icon">refresh</md-icon>Refresh
-                          networks</md-outlined-button
-                        >
-                      </div>`
-                    : ""
-                }
-                <md-outlined-text-field
+                <md-outlined-select
                   label="Wi-Fi network name"
+                  required
+                  clampMenuWidth="true"
                   .value=${this.ssid}
                   @input=${(e: Event) => (this.ssid = this.fieldValue(e))}
-                ></md-outlined-text-field>
+                  options=${[]}
+                >
+                  ${this.wifiNetworks
+                    .toSorted((a, b) => b.rssi - a.rssi)
+                    .map(
+                      (network) =>
+                        html` <md-select-option value=${network.ssid}>
+                          <div slot="headline">${network.ssid}</div>
+                        </md-select-option>`,
+                    )}
+                </md-outlined-select>
                 <md-outlined-text-field
                   label="Wi-Fi password"
                   type="password"
@@ -348,7 +341,7 @@ export class PairSheet extends LitElement {
         }
         ${this.error && this.phase !== "error" ? html`<p class="error" role="status">${this.error}</p>` : ""}
         <p class="footnote">
-          Your frame key is saved in this browser so you can reconnect later.
+          Your frame is saved in this browser so you can reconnect later.
         </p>
       </div>
     `;
@@ -401,7 +394,8 @@ export class PairSheet extends LitElement {
         line-height: 1.5;
       }
       md-linear-progress,
-      md-outlined-text-field {
+      md-outlined-text-field,
+      md-outlined-select {
         width: min(100%, 420px);
       }
       .networks {
